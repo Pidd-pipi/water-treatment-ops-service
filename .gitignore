@@ -1,0 +1,6 @@
+.DS_Store
+*.log
+backend/water-treatment-ops-service
+backend/bin/
+*.test
+*.out
