@@ -24,14 +24,7 @@ func (app *OpsApp) handleTelemetry(w http.ResponseWriter, r *http.Request) {
 		}
 		opsJSON(w, http.StatusAccepted, map[string]string{"status": "accepted"})
 	case http.MethodGet:
-		snapshot := make(map[string]map[string]MetricAgg, len(app.telemetry.agg))
-		for unit, byMetric := range app.telemetry.agg {
-			copied := make(map[string]MetricAgg, len(byMetric))
-			for metric, agg := range byMetric {
-				copied[metric] = *agg
-			}
-			snapshot[unit] = copied
-		}
+		snapshot := app.telemetry.Snapshot()
 		opsJSON(w, http.StatusOK, map[string]any{"units": snapshot})
 	default:
 		writeOpsMethodNotAllowed(w)

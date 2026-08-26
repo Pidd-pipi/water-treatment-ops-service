@@ -77,6 +77,8 @@ func (t *TelemetryAggregator) run() {
 }
 
 func (t *TelemetryAggregator) apply(reading TelemetryReading) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
 	byMetric, ok := t.agg[reading.UnitID]
 	if !ok {
 		byMetric = make(map[string]*MetricAgg)
@@ -110,23 +112,25 @@ func (t *TelemetryAggregator) Ingest(ctx context.Context, reading TelemetryReadi
 	}
 }
 
-var telemetrySnapshotScratch map[string]map[string]MetricAgg
-
-// Snapshot 返回全部分单元、分指标的聚合快照（复用共享缓冲，无锁读取）。
+// Snapshot 返回全部分单元、分指标的聚合快照（读锁保护下的深拷贝）。
 func (t *TelemetryAggregator) Snapshot() map[string]map[string]MetricAgg {
-	telemetrySnapshotScratch = make(map[string]map[string]MetricAgg, len(t.agg))
+	t.mu.RLock()
+	defer t.mu.RUnlock()
+	out := make(map[string]map[string]MetricAgg, len(t.agg))
 	for unit, byMetric := range t.agg {
 		copied := make(map[string]MetricAgg, len(byMetric))
 		for metric, agg := range byMetric {
 			copied[metric] = *agg
 		}
-		telemetrySnapshotScratch[unit] = copied
+		out[unit] = copied
 	}
-	return telemetrySnapshotScratch
+	return out
 }
 
 // UnitSnapshot 返回单个处理单元的全部指标聚合；单元不存在时返回 false。
 func (t *TelemetryAggregator) UnitSnapshot(unitID string) (map[string]MetricAgg, bool) {
+	t.mu.RLock()
+	defer t.mu.RUnlock()
 	byMetric, ok := t.agg[unitID]
 	if !ok {
 		return nil, false
