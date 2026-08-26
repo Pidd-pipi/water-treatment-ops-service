@@ -91,12 +91,22 @@ func (s *DosingScheduler) DuePlans(now time.Time) []DosingPlan {
 }
 
 // Apply 执行一次投加并把执行记录写入日志，同时推进下一次执行时间。
+// 若计划已被取消（Enabled=false）或 ctx 已取消，则拒绝投加并返回相应错误，
+// 避免值班员取消后后台调度仍然把药剂加进去。
 func (s *DosingScheduler) Apply(ctx context.Context, planID string) (DosingLog, error) {
+	if ctx != nil {
+		if err := ctx.Err(); err != nil {
+			return DosingLog{}, err
+		}
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	plan, ok := s.plans[planID]
 	if !ok {
 		return DosingLog{}, ErrOpsNotFound
+	}
+	if !plan.Enabled {
+		return DosingLog{}, ErrOpsCancelled
 	}
 	log := DosingLog{
 		ID:        s.nextID(),
@@ -110,6 +120,20 @@ func (s *DosingScheduler) Apply(ctx context.Context, planID string) (DosingLog, 
 	s.plans[planID] = plan
 	s.logs = append(s.logs, log)
 	return log, nil
+}
+
+// Cancel 取消一条加药计划：把 Enabled 置为 false，使其不再被后台调度投加，
+// 也使 Apply 显式拒绝执行。重复取消是幂等的。
+func (s *DosingScheduler) Cancel(planID string) (DosingPlan, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	plan, ok := s.plans[planID]
+	if !ok {
+		return DosingPlan{}, ErrOpsNotFound
+	}
+	plan.Enabled = false
+	s.plans[planID] = plan
+	return plan, nil
 }
 
 // Logs 返回按时间倒序的投加日志副本。
@@ -137,15 +161,33 @@ func reverseDosingLogs(logs []DosingLog) {
 }
 
 // Run 后台循环执行到期计划，直到 ctx 被取消。
+// ctx 被取消后立即退出，包括中断重试等待；被取消（Enabled=false）的计划不再投加。
 func (s *DosingScheduler) Run(ctx context.Context) {
+	ticker := time.NewTicker(500 * time.Millisecond)
+	defer ticker.Stop()
 	for {
+		// 任何一轮开始前都先检查取消信号，确保 ctx 取消后不再投加。
+		if err := ctx.Err(); err != nil {
+			return
+		}
 		now := time.Now()
-		due := s.DuePlans(now)
-		for _, plan := range due {
-			if _, err := s.Apply(context.Background(), plan.ID); err != nil {
-				continue
+		for _, plan := range s.DuePlans(now) {
+			if _, err := s.Apply(ctx, plan.ID); err != nil {
+				// 已取消的计划会返回 ErrOpsCancelled，直接跳过；其它错误做可中断的退避重试。
+				if opsIsCancelled(err) || ctx.Err() != nil {
+					continue
+				}
+				if err := opsDelay(ctx, opsBackoff(1)); err != nil {
+					// ctx 被取消，退出整个调度循环。
+					return
+				}
 			}
 		}
-		time.Sleep(500 * time.Millisecond)
+		// 用 select 等待下一轮，使 ctx 取消能够中断这段空闲等待。
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
 	}
 }

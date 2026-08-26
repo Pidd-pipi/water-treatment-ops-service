@@ -41,11 +41,23 @@ func opsBackoff(attempt int) time.Duration {
 	}
 	return time.Duration(1<<uint(attempt-1)) * 20 * time.Millisecond
 }
+// opsDelay 等待 duration，期间若 ctx 被取消则立即返回 ctx.Err()。
+// 后台调度与重试退避都用它，使取消信号能够中断等待。
 func opsDelay(ctx context.Context, duration time.Duration) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if duration <= 0 {
+		return nil
+	}
 	timer := time.NewTimer(duration)
 	defer timer.Stop()
-	<-timer.C
-	return nil
+	select {
+	case <-timer.C:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 func opsAge(now time.Time, stamp string) time.Duration {
 	parsed, err := opsParseStamp(stamp)

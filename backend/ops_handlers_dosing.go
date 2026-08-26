@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 )
@@ -28,23 +27,31 @@ func (app *OpsApp) handleDosingPlans(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// handleDosingPlan 处理单条计划的立即执行。
+// handleDosingPlan 处理单条计划：POST 立即执行投加，DELETE 取消该计划。
 func (app *OpsApp) handleDosingPlan(w http.ResponseWriter, r *http.Request) {
 	planID := opsPathID(r.URL.Path, "/api/ops/dosing/plans/")
 	if planID == "" {
 		writeOpsRouteNotFound(w)
 		return
 	}
-	if r.Method != http.MethodPost {
+	switch r.Method {
+	case http.MethodPost:
+		log, err := app.dosing.Apply(r.Context(), planID)
+		if err != nil {
+			writeOpsError(w, err)
+			return
+		}
+		opsJSON(w, http.StatusOK, log)
+	case http.MethodDelete:
+		plan, err := app.dosing.Cancel(planID)
+		if err != nil {
+			writeOpsError(w, err)
+			return
+		}
+		opsJSON(w, http.StatusOK, plan)
+	default:
 		writeOpsMethodNotAllowed(w)
-		return
 	}
-	log, err := app.dosing.Apply(context.Background(), planID)
-	if err != nil {
-		writeOpsError(w, err)
-		return
-	}
-	opsJSON(w, http.StatusOK, log)
 }
 
 // handleDosingLogs 返回加药执行日志。

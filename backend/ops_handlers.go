@@ -66,6 +66,8 @@ func writeOpsError(w http.ResponseWriter, err error) {
 		opsJSON(w, http.StatusConflict, map[string]string{"error": "invalid transition"})
 	case "policy":
 		opsJSON(w, http.StatusForbidden, map[string]string{"error": "policy rejected"})
+	case "cancelled":
+		opsJSON(w, http.StatusConflict, map[string]string{"error": "plan was cancelled"})
 	default:
 		opsJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal error"})
 	}

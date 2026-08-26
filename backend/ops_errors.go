@@ -11,6 +11,7 @@ var (
 	ErrOpsInvalid    = errors.New("operations request is invalid")
 	ErrOpsTransition = errors.New("operations status transition is not allowed")
 	ErrOpsPolicy     = errors.New("operations policy rejected the request")
+	ErrOpsCancelled  = errors.New("operations plan was cancelled")
 )
 
 type OpsError struct {
@@ -45,6 +46,8 @@ func opsCode(err error) string {
 		return "transition"
 	case errors.Is(err, ErrOpsPolicy):
 		return "policy"
+	case errors.Is(err, ErrOpsCancelled):
+		return "cancelled"
 	default:
 		return "internal"
 	}
@@ -54,3 +57,4 @@ func opsIsConflict(err error) bool   { return errors.Is(err, ErrOpsConflict) }
 func opsIsInvalid(err error) bool    { return errors.Is(err, ErrOpsInvalid) }
 func opsIsTransition(err error) bool { return errors.Is(err, ErrOpsTransition) }
 func opsIsPolicy(err error) bool     { return errors.Is(err, ErrOpsPolicy) }
+func opsIsCancelled(err error) bool  { return errors.Is(err, ErrOpsCancelled) }
