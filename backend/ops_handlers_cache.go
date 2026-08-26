@@ -21,8 +21,7 @@ func (app *OpsApp) handleCacheEvict(w http.ResponseWriter, r *http.Request) {
 		writeOpsMethodNotAllowed(w)
 		return
 	}
-	removed := 0
-	_ = app.cache.Stats()
+	removed := app.cache.EvictExpired()
 	opsJSON(w, http.StatusOK, map[string]any{"removed": removed})
 }
 

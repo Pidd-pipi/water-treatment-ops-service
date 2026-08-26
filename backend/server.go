@@ -27,6 +27,7 @@ func startOpsBackground(app *OpsApp) context.CancelFunc {
 	app.telemetry.Start()
 	app.sweeper.Start()
 	app.duty.Start()
+	app.cache.Start()
 	ctx, cancel := context.WithCancel(context.Background())
 	go app.dosing.Run(ctx)
 	return cancel
@@ -38,5 +39,6 @@ func stopOpsBackground(app *OpsApp, cancel context.CancelFunc, timeout time.Dura
 	app.telemetry.Stop()
 	app.sweeper.Stop()
 	app.duty.Stop()
+	app.cache.Stop()
 	time.Sleep(timeout)
 }
