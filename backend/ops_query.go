@@ -36,6 +36,12 @@ func opsBounds(total, page, size int) (int, int) {
 		start = total
 	}
 	end := start + q.PageSize
+	if end > total {
+		end = total
+	}
+	if end < start {
+		end = start
+	}
 	return start, end
 }
 func opsPageCount(total, size int) int {
@@ -47,7 +53,17 @@ func opsPageCount(total, size int) int {
 func opsQueryKey(q OpsQuery) string {
 	return strings.Join([]string{q.Subject, string(q.Status), string(q.Priority), q.Owner}, "|")
 }
-func opsClonePage(p OpsPage) OpsPage { return p }
+func opsClonePage(p OpsPage) OpsPage {
+	out := p
+	if p.Items != nil {
+		items := make([]OpsRecord, len(p.Items))
+		for i, item := range p.Items {
+			items[i] = item.Clone()
+		}
+		out.Items = items
+	}
+	return out
+}
 func opsHasNext(p OpsPage) bool      { return p.HasNext }
 func opsFirstID(p OpsPage) string {
 	if len(p.Items) == 0 {

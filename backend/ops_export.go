@@ -7,26 +7,18 @@ import (
 )
 
 // buildExportRow 把一条运维事件展开为 CSV 行单元格。
-var exportRowScratch [5]string
-
+// 每次返回独立的切片，避免多行复用同一底层数组导致内容被覆盖。
 func buildExportRow(ev OpsEvent) []string {
-	row := exportRowScratch[:]
-	row[0] = ev.ID
-	row[1] = ev.RecordID
-	row[2] = ev.Type
-	row[3] = ev.Actor
-	row[4] = ev.At
+	row := make([]string, 5)
+	row[0], row[1], row[2], row[3], row[4] = ev.ID, ev.RecordID, ev.Type, ev.Actor, ev.At
 	return row
 }
 
-// exportRows 把事件列表展开为 CSV 行集合。
+// exportRows 把事件列表展开为 CSV 行集合，每行拥有独立的单元格缓冲。
 func exportRows(events []OpsEvent) [][]string {
 	rows := make([][]string, 0, len(events))
-	var scratch [5]string
 	for _, ev := range events {
-		row := scratch[:]
-		row[0], row[1], row[2], row[3], row[4] = ev.ID, ev.RecordID, ev.Type, ev.Actor, ev.At
-		rows = append(rows, row)
+		rows = append(rows, buildExportRow(ev))
 	}
 	return rows
 }
