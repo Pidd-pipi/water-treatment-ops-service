@@ -35,6 +35,7 @@ func startOpsBackground(app *OpsApp) context.CancelFunc {
 // stopOpsBackground 停止运维域后台任务并等待退出。
 func stopOpsBackground(app *OpsApp, cancel context.CancelFunc, timeout time.Duration) {
 	cancel()
+	app.duty.Stop()
 	app.telemetry.Stop()
 	app.sweeper.Stop()
 	time.Sleep(timeout)
