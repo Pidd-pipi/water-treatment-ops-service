@@ -30,12 +30,9 @@ func wrapOps(code, operation string, cause error) error {
 	return &OpsError{Code: code, Operation: operation, Cause: cause}
 }
 func opsCode(err error) string {
-	var typed *OpsError
-	if errors.As(err, &typed) {
-		if typed.Code != "" {
-			return typed.Code
-		}
-	}
+	// 优先按哨兵错误归类：哪怕业务错误被 OpsError 包了一层（其 Code 往往只是
+	// 操作名而非分类），也能命中正确的类别，避免把"不存在/冲突/非法流转"等
+	// 业务错误退化为 internal，从而误报系统故障。
 	switch {
 	case errors.Is(err, ErrOpsNotFound):
 		return "not_found"
@@ -47,9 +44,13 @@ func opsCode(err error) string {
 		return "transition"
 	case errors.Is(err, ErrOpsPolicy):
 		return "policy"
-	default:
-		return "internal"
 	}
+	// 未命中已知业务错误时，再退回到 OpsError.Code（用于真正的内部错误归类）。
+	var typed *OpsError
+	if errors.As(err, &typed) && typed.Code != "" {
+		return typed.Code
+	}
+	return "internal"
 }
 func opsIsNotFound(err error) bool   { return errors.Is(err, ErrOpsNotFound) }
 func opsIsConflict(err error) bool   { return errors.Is(err, ErrOpsConflict) }

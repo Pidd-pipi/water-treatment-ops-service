@@ -53,6 +53,8 @@ func (app *OpsApp) registerOpsRoutes(mux *http.ServeMux) {
 }
 
 // writeOpsError 把业务错误映射为 HTTP 状态码与错误体。
+// 业务错误（不存在/冲突/非法流转/策略拒绝/非法请求）一律回对应状态码，
+// 只有不属于这些类别的 internal 才表示真正的系统故障，才回 500。
 func writeOpsError(w http.ResponseWriter, err error) {
 	code := opsCode(err)
 	switch code {
@@ -63,7 +65,7 @@ func writeOpsError(w http.ResponseWriter, err error) {
 	case "invalid":
 		opsJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid request"})
 	case "transition":
-		opsJSON(w, http.StatusInternalServerError, map[string]string{"error": "invalid transition"})
+		opsJSON(w, http.StatusConflict, map[string]string{"error": "invalid transition"})
 	case "policy":
 		opsJSON(w, http.StatusForbidden, map[string]string{"error": "policy rejected"})
 	default:
