@@ -1,0 +1,7 @@
+{
+  "mode": "service",
+  "workdir": "backend",
+  "start": "go run .",
+  "ready_url": "http://127.0.0.1:8080/healthz",
+  "project_intro": "基于 Go 实现的水处理运行管理 Web 项目，一款后端服务，完成处理单元模式切换、运维工单流转、在线仪表遥测聚合、加药计划调度与超标告警管理。"
+}
