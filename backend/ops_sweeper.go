@@ -28,23 +28,29 @@ func newOpsSweeper(store *OpsStore, clock OpsClock) *OpsSweeper {
 	return &OpsSweeper{store: store, clock: clock, stopCh: make(chan struct{}), doneCh: make(chan struct{})}
 }
 
+// Start 启动后台清理协程；重复调用是空操作。停止后可再次启动，
+// 每次启动都会重建退出/完成通道，避免复用已关闭的通道导致 panic。
 func (s *OpsSweeper) Start() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.running {
 		return
 	}
+	stopCh := make(chan struct{})
+	doneCh := make(chan struct{})
+	s.stopCh = stopCh
+	s.doneCh = doneCh
 	s.running = true
-	go s.loop()
+	go s.loop(stopCh, doneCh)
 }
 
-func (s *OpsSweeper) loop() {
-	defer close(s.doneCh)
+func (s *OpsSweeper) loop(stopCh, doneCh chan struct{}) {
+	defer close(doneCh)
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 	for {
 		select {
-		case <-s.stopCh:
+		case <-stopCh:
 			return
 		case <-ticker.C:
 			s.sweepOnce()
@@ -82,17 +88,31 @@ func (s *OpsSweeper) sweepOnce() {
 	s.mu.Unlock()
 }
 
-// Stats 返回清理统计副本。
+// Stats 返回清理统计副本；只读，不触发任何清理。
 func (s *OpsSweeper) Stats() SweeperStats {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.stats
 }
 
-// Stop 通知后台协程退出。
+// Run 手动触发一轮清理并返回最新统计；与后台协程互不干扰，
+// 即使后台未启动也可单独调用。
+func (s *OpsSweeper) Run() SweeperStats {
+	s.sweepOnce()
+	return s.Stats()
+}
+
+// Stop 通知后台协程退出并等待其真正结束。重复调用是空操作，
+// 停止后可再次 Start 继续工作。
 func (s *OpsSweeper) Stop() {
 	s.mu.Lock()
-	defer s.mu.Unlock()
+	if !s.running {
+		s.mu.Unlock()
+		return
+	}
 	s.running = false
 	close(s.stopCh)
+	doneCh := s.doneCh
+	s.mu.Unlock()
+	<-doneCh
 }
