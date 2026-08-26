@@ -112,6 +112,9 @@ func normalizeOpsRecord(record OpsRecord) OpsRecord {
 	if record.Revision < 1 {
 		record.Revision = 1
 	}
+	if record.Labels == nil {
+		record.Labels = map[string]string{}
+	}
 	return record
 }
 
@@ -137,8 +140,13 @@ func opsRules() []OpsRule {
 
 // MergeLabels 把 extra 的标签合并进 record，返回新记录（不修改入参）。
 func MergeLabels(record OpsRecord, extra map[string]string) OpsRecord {
-	for key, value := range extra {
-		record.Labels[key] = value
+	merged := map[string]string{}
+	for key, value := range record.Labels {
+		merged[key] = value
 	}
+	for key, value := range extra {
+		merged[key] = value
+	}
+	record.Labels = merged
 	return record
 }

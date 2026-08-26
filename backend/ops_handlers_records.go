@@ -30,6 +30,9 @@ func (app *OpsApp) handleRecords(w http.ResponseWriter, r *http.Request) {
 			opsJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON body"})
 			return
 		}
+		if record.Labels == nil {
+			record.Labels = map[string]string{}
+		}
 		record.Labels["channel"] = "web"
 		created, err := app.service.Create(r.Context(), record)
 		if err != nil {
